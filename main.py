@@ -11,7 +11,9 @@ import os
 # Deterministic by construction: the entry is a fixed string, there is no
 # randomness, no clock or input read, and no network access, so every run
 # writes byte-identical output.
-ENTRY = "\U0001faa6"
+# The entry emoji as a named codepoint constant: U+1FAA6 HEADSTONE.
+HEADSTONE_CODEPOINT = 0x1FAA6
+ENTRY = chr(HEADSTONE_CODEPOINT)
 
 # Why this emoji, over the other drafts:
 # - "\U0001f4b8" (money with wings): the obvious crowded pick — every field
@@ -37,15 +39,35 @@ ENTRY = "\U0001faa6"
 # nothing else.
 
 
+def validate(entry: str) -> None:
+    """Validate the entry before writing: exactly one emoji character."""
+    if len(entry) != 1:
+        raise ValueError(f"entry is {len(entry)} chars, must be exactly one emoji")
+    codepoint = ord(entry)
+    emoji_ranges = (
+        (0x1F000, 0x1FAFF),  # emoticons, pictographs, symbols
+        (0x2600, 0x27BF),    # misc symbols and dingbats
+        (0x2190, 0x21FF),    # arrows
+        (0x2B00, 0x2BFF),    # misc symbols and arrows
+    )
+    if not any(lo <= codepoint <= hi for lo, hi in emoji_ranges):
+        raise ValueError(f"entry U+{codepoint:04X} is not in an emoji range")
+    if codepoint != HEADSTONE_CODEPOINT:
+        raise ValueError("entry must be U+1FAA6 HEADSTONE")
+    if len(entry) > 280:
+        raise ValueError("entry exceeds the 280-character limit")
+    if entry.strip() != entry or "\n" in entry:
+        raise ValueError("entry must not contain whitespace or a newline")
+
+
 def main() -> None:
-    # Guard the bounty gate: entry.txt must be UTF-8 text of 1 to 280
-    # characters, not only white space, and the brief demands exactly one
-    # single emoji and nothing else — so validate on the str itself (one
-    # character, no whitespace, no newline), then confirm the file
-    # round-trips byte-identical to the entry.
-    assert len(ENTRY) == 1, f"entry is {len(ENTRY)} chars, must be exactly one emoji"
-    assert ENTRY.strip() == ENTRY and "\n" not in ENTRY
-    assert ENTRY.encode("utf-8") == b"\xf0\x9f\xaa\xa6", "entry must be U+1FAA6 HEADSTONE"
+    # Validation logic: the brief demands exactly one emoji and nothing
+    # else, and entry.txt must be UTF-8 text of 1 to 280 characters. So
+    # check the string itself before writing — one character, inside an
+    # emoji codepoint range, pinned to U+1FAA6 HEADSTONE, within the
+    # length limit, with no whitespace or newline — then confirm the
+    # file round-trips byte-identical to the entry.
+    validate(ENTRY)
     output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
     os.makedirs(output_dir, exist_ok=True)
     path = os.path.join(output_dir, "entry.txt")
